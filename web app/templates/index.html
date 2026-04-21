@@ -1,0 +1,335 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bengali Sign Language Recognition</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Noto+Sans+Bengali:wght@400;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="static/style.css">
+</head>
+
+<body>
+
+    <header class="app-header">
+        <div class="header-inner">
+            <div class="logo-area">
+                <span class="logo-badge">BSL</span>
+                <div>
+                    <h1 class="app-title">Bengali Sign Language Recognition</h1>
+                    <p class="app-subtitle">Real-time detection with Bengali translation</p>
+                </div>
+            </div>
+            <div class="status-pill" id="statusPill">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Connecting...</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-grid">
+
+        <section class="camera-card">
+            <div class="card-label">&#128247; Live Camera</div>
+            <div class="video-wrapper">
+                <canvas id="canvasOutput" style="display:none;"></canvas>
+                <video autoplay id="videoElement" playsinline></video>
+                <div class="scan-bar"></div>
+            </div>
+            <div class="camera-footer">
+                <span class="fps-badge">25 FPS</span>
+                <span class="model-badge">WLASL-20 Model</span>
+            </div>
+        </section>
+
+        <section class="result-panel">
+
+            <div class="current-card">
+                <p class="card-label">&#128269; Current Detected Word</p>
+                <div class="current-word" id="currentBn">&mdash;</div>
+                <div class="current-en" id="currentEn">Waiting for sign...</div>
+                <div class="confidence-bar-wrap">
+                    <div class="confidence-bar" id="confBar" style="width:0%"></div>
+                </div>
+                <span class="conf-label" id="confLabel">Confidence: 0%</span>
+            </div>
+
+            <div class="history-card">
+                <div class="history-header">
+                    <p class="card-label">&#128221; Detected Words</p>
+                    <button id="clearBtn" class="clear-btn">&#10005; Clear</button>
+                </div>
+                <div id="wordChips" class="chip-container">
+                    <span class="empty-hint">No words detected yet</span>
+                </div>
+            </div>
+
+            <div class="sentence-card">
+                <p class="card-label">&#128483; Bengali Translation</p>
+                <div id="bengaliSentence" class="bengali-sentence">&mdash;</div>
+            </div>
+
+        </section>
+    </main>
+
+    <section class="word-grid-section">
+        <h2 class="section-title">Recognized Words <span>(20 words) &mdash; Bengali translation shown below each</span>
+        </h2>
+        <div class="word-grid" id="wordGrid"></div>
+    </section>
+
+    <footer class="app-footer">Bengali Sign Language Recognition System &mdash; WLASL20 Custom Dataset</footer>
+
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script type="text/javascript" charset="utf-8">
+
+        const bengali = {
+            'BOOK': { bn: '\u09AC\u0987', emoji: '&#128218;' },
+            'CHAIR': { bn: '\u099A\u09C7\u09AF\u09BC\u09BE\u09B0', emoji: '&#129745;' },
+            'CLOTHES': { bn: '\u09AA\u09CB\u09B6\u09BE\u0995', emoji: '&#128085;' },
+            'COMPUTER': { bn: '\u0995\u09AE\u09CD\u09AA\u09BF\u0989\u099F\u09BE\u09B0', emoji: '&#128187;' },
+            'DRINK': { bn: '\u09AA\u09BE\u09A8\u09C0\u09AF\u09BC', emoji: '&#129380;' },
+            'DRUM': { bn: '\u09A2\u09CB\u09B2', emoji: '&#129345;' },
+            'FAMILY': { bn: '\u09AA\u09B0\u09BF\u09AC\u09BE\u09B0', emoji: '&#128106;' },
+            'FOOTBALL': { bn: '\u09AB\u09C1\u099F\u09AC\u09B2', emoji: '&#9917;' },
+            'GO': { bn: '\u09AF\u09BE\u0993', emoji: '&#128694;' },
+            'HAT': { bn: '\u099F\u09C1\u09AA\u09BF', emoji: '&#127913;' },
+            'HELLO': { bn: '\u09B9\u09CD\u09AF\u09BE\u09B2\u09CB', emoji: '&#128075;' },
+            'KISS': { bn: '\u099A\u09C1\u09AE\u09CD\u09AC\u09A8', emoji: '&#128139;' },
+            'LIKE': { bn: '\u09AA\u099B\u09A8\u09CD\u09A6', emoji: '&#128077;' },
+            'PLAY': { bn: '\u0996\u09C7\u09B2\u09BE', emoji: '&#127918;' },
+            'SCHOOL': { bn: '\u09B8\u09CD\u0995\u09C1\u09B2', emoji: '&#127979;' },
+            'STREET': { bn: '\u09B0\u09BE\u09B8\u09CD\u09A4\u09BE', emoji: '&#128739;' },
+            'TABLE': { bn: '\u099F\u09C7\u09AC\u09BF\u09B2', emoji: '&#129397;' },
+            'UNIVERSITY': { bn: '\u09AC\u09BF\u09B6\u09CD\u09AC\u09AC\u09BF\u09A6\u09CD\u09AF\u09BE\u09B2\u09AF\u09BC', emoji: '&#127891;' },
+            'VIOLIN': { bn: '\u09AC\u09C7\u09B9\u09BE\u09B2\u09BE', emoji: '&#127931;' },
+            'WALL': { bn: '\u09A6\u09C7\u0993\u09AF\u09BC\u09BE\u09B2', emoji: '&#129521;' }
+        };
+
+        const grid = document.getElementById('wordGrid');
+        Object.entries(bengali).forEach(([en, v]) => {
+            const card = document.createElement('div');
+            card.className = 'word-card';
+            card.id = 'wc-' + en;
+            card.innerHTML = '<span class="word-emoji">' + v.emoji + '</span>'
+                + '<span class="word-bn">' + v.bn + '</span>'
+                + '<span class="word-en">(' + en + ')</span>';
+            grid.appendChild(card);
+        });
+
+        const socket = io({ transports: ['polling'] });
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        socket.on('connect', () => {
+            statusDot.classList.add('online');
+            statusText.textContent = 'Connected';
+            socket.emit('my event', { data: 'connected' });
+        });
+        socket.on('disconnect', () => {
+            statusDot.classList.remove('online');
+            statusText.textContent = 'Disconnected';
+        });
+
+        const video = document.getElementById('videoElement');
+        const fpsBadge = document.querySelector('.fps-badge');
+
+        // Score each camera: higher = more likely to be the built-in laptop cam
+        function scoreCam(label) {
+            const lbl = label.toLowerCase();
+            let score = 50; // neutral start
+
+            // Strong negative: virtual / app cameras (phone mirrors, OBS, etc.)
+            if (/virtual|obs|snap camera|manycam|droid|iphone|android/i.test(lbl)) score -= 80;
+            // Negative: anything that sounds like a third-party app
+            if (/hii|hii!|continuity|iriun|epoccam|camo|mmhmm|xsplit/i.test(lbl)) score -= 80;
+
+            // Positive: real USB hardware device with hardware ID (e.g. "USB Video Device (05c8:03bc)")
+            if (/\([0-9a-f]{4}:[0-9a-f]{4}\)/i.test(lbl)) score += 40;
+            // Positive: known built-in camera keywords
+            if (/integrated|built.?in|internal|laptop|facetime|hd camera|ir camera/i.test(lbl)) score += 30;
+            // Positive: generic "webcam" is usually real hardware
+            if (/webcam/i.test(lbl)) score += 20;
+
+            return score;
+        }
+
+        let allCameras = [];
+        let currentStream = null;
+
+        async function buildCameraPicker() {
+            // Request permission first so labels are populated
+            try {
+                const tmp = await navigator.mediaDevices.getUserMedia({ video: true });
+                tmp.getTracks().forEach(t => t.stop());
+            } catch (e) { /* permission denied — labels may be empty */ }
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            allCameras = devices.filter(d => d.kind === 'videoinput');
+
+            // Score and sort — best (laptop cam) first
+            allCameras.sort((a, b) => scoreCam(b.label) - scoreCam(a.label));
+
+            allCameras.forEach((d, i) => {
+                const sc = scoreCam(d.label);
+                console.log(`[Camera] [${i}] score=${sc} label="${d.label}"`);
+            });
+
+            // Build a small <select> inside the camera-footer
+            const footer = document.querySelector('.camera-footer');
+            if (footer && allCameras.length > 1) {
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:6px;width:100%';
+
+                const lbl = document.createElement('span');
+                lbl.textContent = '📷';
+                lbl.style.fontSize = '13px';
+
+                const sel = document.createElement('select');
+                sel.id = 'camSelect';
+                sel.style.cssText = `
+                background:#1e293b; color:#94a3b8; border:1px solid #334155;
+                border-radius:6px; padding:3px 6px; font-size:12px;
+                cursor:pointer; flex:1; max-width:220px;
+            `;
+
+                allCameras.forEach((d, i) => {
+                    const opt = document.createElement('option');
+                    opt.value = d.deviceId;
+                    // Shorten label for display
+                    opt.textContent = d.label.length > 30 ? d.label.slice(0, 28) + '…' : d.label;
+                    if (i === 0) opt.selected = true; // best candidate pre-selected
+                    sel.appendChild(opt);
+                });
+
+                sel.addEventListener('change', () => {
+                    const chosen = allCameras.find(d => d.deviceId === sel.value);
+                    if (chosen) startStream(chosen);
+                });
+
+                wrapper.appendChild(lbl);
+                wrapper.appendChild(sel);
+                footer.appendChild(wrapper);
+            }
+
+            // Auto-start with best camera
+            if (allCameras.length > 0) {
+                await startStream(allCameras[0]);
+            }
+        }
+
+        async function startStream(cam) {
+            try {
+                console.log('[Camera] Starting stream for:', cam.label);
+                if (currentStream) {
+                    currentStream.getTracks().forEach(t => t.stop());
+                }
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: { deviceId: { exact: cam.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+                video.srcObject = currentStream;
+                video.play();
+
+                const shortName = cam.label.split('(')[0].trim() || 'Camera';
+                if (fpsBadge) fpsBadge.title = '📷 ' + shortName;
+                console.log('[Camera] ✅ Streaming:', cam.label);
+            } catch (e) {
+                console.error('[Camera] Failed to start stream:', e);
+            }
+        }
+
+        buildCameraPicker();
+
+        const FPS = 10;           // capture 10 frames/sec
+        const FRAME_SIZE = 224;   // model input size — tiny payload over polling
+        let seq = [];
+        let lastEmit = 0;
+
+        setInterval(() => {
+            if (!video.videoWidth) return; // camera not ready
+
+            // Capture one frame
+            const c = document.createElement('canvas');
+            c.width = FRAME_SIZE; c.height = FRAME_SIZE;
+            c.getContext('2d').drawImage(video, 0, 0, FRAME_SIZE, FRAME_SIZE);
+            const data = c.toDataURL('image/jpeg', 0.7);
+            if (data.length < 50) return;
+
+            // Maintain a rolling window of the last 10 frames
+            seq.push(data);
+            if (seq.length > 10) seq.shift();  // cap at 10, never grows beyond
+
+            // Send once we have 10 frames AND at most once per second
+            const now = Date.now();
+            if (seq.length === 10 && (now - lastEmit) >= 1000) {
+                lastEmit = now;
+                socket.emit('image', seq.slice()); // send a copy of the current window
+            }
+        }, 1000 / FPS);
+
+        let sentence = [];
+        let lastLabel = '';
+
+        socket.on('response_back', function (payload) {
+            let label, conf;
+            if (typeof payload === 'string' && payload.includes(':')) {
+                [label, conf] = payload.split(':');
+                conf = parseFloat(conf);
+            } else { label = payload; conf = 0; }
+
+            const isNone = (label === 'NONE');
+            const info = bengali[label] || null;
+
+            document.getElementById('currentBn').innerHTML = isNone ? '&mdash;' : (info ? info.emoji + ' ' + info.bn : label);
+            document.getElementById('currentEn').textContent = isNone ? 'Waiting for sign...' : '(' + label + ')';
+
+            const pct = isNone ? 0 : Math.round(conf * 100);
+            document.getElementById('confBar').style.width = pct + '%';
+            document.getElementById('confBar').style.background = pct > 70 ? '#22c55e' : pct > 40 ? '#f59e0b' : '#ef4444';
+            document.getElementById('confLabel').textContent = 'Confidence: ' + pct + '%';
+
+            document.querySelectorAll('.word-card').forEach(el => el.classList.remove('active-word'));
+            if (!isNone) {
+                const wc = document.getElementById('wc-' + label);
+                if (wc) { wc.classList.add('active-word'); wc.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+            }
+
+            if (!isNone && label !== lastLabel) {
+                sentence.push({ en: label, bn: info ? info.bn : label });
+                if (sentence.length > 15) sentence.shift();
+                renderChips();
+            }
+            lastLabel = isNone ? lastLabel : label;
+        });
+
+        function renderChips() {
+            const container = document.getElementById('wordChips');
+            if (sentence.length === 0) {
+                container.innerHTML = '<span class="empty-hint">No words detected yet</span>';
+                document.getElementById('bengaliSentence').textContent = '\u2014';
+                return;
+            }
+            container.innerHTML = sentence.map(w =>
+                '<span class="chip"><span class="chip-bn">' + w.bn + '</span><span class="chip-en">(' + w.en + ')</span></span>'
+            ).join('');
+            document.getElementById('bengaliSentence').textContent =
+                sentence.map(w => w.bn + ' (' + w.en + ')').join(' \u00B7 ');
+        }
+
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            sentence = []; lastLabel = '';
+            renderChips();
+            document.getElementById('currentBn').innerHTML = '&mdash;';
+            document.getElementById('currentEn').textContent = 'Waiting for sign...';
+            document.getElementById('confBar').style.width = '0%';
+            document.getElementById('confLabel').textContent = 'Confidence: 0%';
+            document.querySelectorAll('.word-card').forEach(el => el.classList.remove('active-word'));
+        });
+
+    </script>
+</body>
+
+</html>

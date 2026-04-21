@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+venv/
+ENV/
+
+# ML/DL
+saved_models/
+plots/
+logs/
+.ipynb_checkpoints/
+
+# Data (Datasets are usually too large for Git)
+data/train/
+data/val/
+data/test/
+*.mp4
+*.h5
+*.npy
+
+# OS
+.DS_Store
+Thumbs.db
